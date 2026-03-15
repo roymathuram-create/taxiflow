@@ -1,0 +1,116 @@
+// prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  COMPANY
+  DRIVER
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String
+  name         String
+  role         Role
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  company      Company?  @relation("CompanyOwner")
+  driverProfile Driver?
+}
+
+model Company {
+  id        String   @id @default(cuid())
+  name      String
+  address   String?
+  phone     String?
+  ownerId   String   @unique
+  owner     User     @relation("CompanyOwner", fields: [ownerId], references: [id])
+  createdAt DateTime @default(now())
+
+  cars      Car[]
+  drivers   Driver[]
+  rides     Ride[]
+}
+
+model Car {
+  id           String   @id @default(cuid())
+  plate        String   @unique
+  make         String
+  model        String
+  year         Int
+  companyId    String
+  company      Company  @relation(fields: [companyId], references: [id])
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  rides        Ride[]
+}
+
+model Driver {
+  id         String   @id @default(cuid())
+  userId     String   @unique
+  user       User     @relation(fields: [userId], references: [id])
+  companyId  String
+  company    Company  @relation(fields: [companyId], references: [id])
+  licenseNo  String   @unique
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+
+  rides      Ride[]
+  journal    JournalEntry[]
+}
+
+model Ride {
+  id           String    @id @default(cuid())
+  driverId     String
+  driver       Driver    @relation(fields: [driverId], references: [id])
+  carId        String
+  car          Car       @relation(fields: [carId], references: [id])
+  companyId    String
+  company      Company   @relation(fields: [companyId], references: [id])
+
+  fare         Decimal   @db.Decimal(10, 2)
+  commission   Decimal   @db.Decimal(10, 2)   // 10% of fare
+  netAmount    Decimal   @db.Decimal(10, 2)   // 90% of fare
+
+  distance     Decimal?  @db.Decimal(10, 2)   // km
+  startedAt    DateTime
+  endedAt      DateTime?
+  status       RideStatus @default(IN_PROGRESS)
+
+  createdAt    DateTime  @default(now())
+}
+
+enum RideStatus {
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model JournalEntry {
+  id          String   @id @default(cuid())
+  driverId    String
+  driver      Driver   @relation(fields: [driverId], references: [id])
+
+  date        DateTime @db.Date
+  startMileage Decimal @db.Decimal(10, 2)
+  endMileage   Decimal @db.Decimal(10, 2)
+  totalMileage Decimal @db.Decimal(10, 2)    // computed: end - start
+  earnings     Decimal @db.Decimal(10, 2)    // net from rides that day
+  notes        String?
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([driverId, date])
+}
